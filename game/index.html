@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lantern Coast</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23102437'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23ffd46a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+  <div id="hud" class="hud hidden">
+    <div id="quest-panel" class="panel quest-panel">
+      <div class="panel-eyebrow">ACTIVE QUEST</div>
+      <div id="quest-title" class="quest-title">Relight the Lantern Coast</div>
+      <div id="quest-objective" class="quest-objective">Speak with Keeper Mara at Harbor Market</div>
+      <div class="quest-stats">
+        <span class="stat-pill"><strong id="wick-count">0/3</strong> Wicks</span>
+        <span class="stat-pill"><strong id="landmark-count">1/4</strong> Landmarks</span>
+        <span class="stat-pill"><strong id="target-dist">0m</strong> Target</span>
+      </div>
+    </div>
+
+    <div id="compass-bar" class="panel compass-bar">
+      <div id="compass-track" class="compass-track"></div>
+      <div class="compass-caret"></div>
+    </div>
+
+    <div id="minimap-frame" class="panel minimap-frame">
+      <div class="minimap-header">
+        <span>LANTERN COAST</span>
+        <span class="hint-key">M</span>
+      </div>
+      <canvas id="minimap-canvas" width="196" height="196"></canvas>
+      <div class="minimap-legend">
+        <span class="leg-item"><i class="dot dot-route"></i>Route</span>
+        <span class="leg-item"><i class="dot dot-wick"></i>Wick</span>
+        <span class="leg-item"><i class="dot dot-boat"></i>Skiff</span>
+      </div>
+    </div>
+
+    <div id="location-banner" class="location-banner hidden">
+      <div id="location-banner-eyebrow" class="panel-eyebrow">LANDMARK DISCOVERED</div>
+      <div id="location-banner-title" class="location-banner-title">Harbor Market</div>
+    </div>
+
+    <div id="toast-banner" class="toast-banner hidden"></div>
+
+    <div id="interact-prompt" class="interact-prompt hidden">
+      <span class="key-badge">E</span>
+      <span id="interact-text">Talk to Keeper Mara</span>
+    </div>
+
+    <div id="dialogue-panel" class="panel dialogue-panel hidden">
+      <div class="dialogue-avatar" id="dialogue-avatar">M</div>
+      <div class="dialogue-body">
+        <div class="dialogue-speaker">
+          <span id="dialogue-name">Keeper Mara</span>
+          <span id="dialogue-role" class="dialogue-role">Harbor Warden</span>
+        </div>
+        <div id="dialogue-text" class="dialogue-text"></div>
+        <div class="dialogue-actions">
+          <button id="dialogue-continue" class="btn-gold">Continue (E)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="bottom-bar" class="bottom-bar">
+      <div class="panel mode-pill">
+        <span id="mode-label">ON FOOT</span>
+        <div class="stamina-wrap"><div id="stamina-fill" class="stamina-fill"></div></div>
+      </div>
+      <div class="panel controls-strip">
+        <span><kbd>WASD</kbd> Move</span>
+        <span><kbd>Drag</kbd> / <kbd>Q R</kbd> Camera</span>
+        <span><kbd>Shift</kbd> Sprint</span>
+        <span><kbd>Space</kbd> Jump</span>
+        <span><kbd>E</kbd> Interact</span>
+        <span><kbd>M</kbd> Map</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="world-map-modal" class="map-modal hidden">
+    <div class="panel map-modal-card">
+      <div class="map-modal-header">
+        <div>
+          <div class="panel-eyebrow">ISLAND CHART</div>
+          <h2>Lantern Coast</h2>
+        </div>
+        <button id="map-close-btn" class="btn-ghost">Close (M)</button>
+      </div>
+      <canvas id="worldmap-canvas" width="520" height="520"></canvas>
+      <div class="map-modal-footer">
+        <span><i class="dot dot-landmark"></i> Landmarks</span>
+        <span><i class="dot dot-wick"></i> Dawn Wicks</span>
+        <span><i class="dot dot-route"></i> Active Route</span>
+        <span><i class="dot dot-boat"></i> Sail Skiff</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="title-overlay" class="title-overlay">
+    <div class="title-card">
+      <div class="title-eyebrow">OPEN WORLD ISLAND EXPLORATION</div>
+      <h1 class="title-heading">Lantern Coast</h1>
+      <p class="title-tagline">
+        Cross sunlit meadows, sail the eastern lagoon, speak with the island keepers,
+        gather three Dawn Wicks, and reignite the cliffside Lighthouse.
+      </p>
+      <button id="start-btn" class="btn-gold btn-large">Set Sail</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
