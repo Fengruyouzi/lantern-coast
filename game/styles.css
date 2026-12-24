@@ -32,18 +32,18 @@ body {
 }
 
 .panel {
-  background: linear-gradient(155deg, rgba(16, 33, 52, 0.84), rgba(11, 23, 38, 0.78));
-  border: 1px solid rgba(247, 206, 118, 0.42);
-  border-radius: 12px;
-  box-shadow: 0 10px 28px rgba(5, 13, 24, 0.36);
+  background: linear-gradient(155deg, rgba(9, 19, 34, 0.90), rgba(6, 14, 26, 0.86));
+  border: 2px solid rgba(255, 212, 112, 0.72);
+  border-radius: 14px;
+  box-shadow: 0 12px 30px rgba(4, 10, 20, 0.48);
   backdrop-filter: blur(8px);
 }
 
 .panel-eyebrow {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 800;
   letter-spacing: 0.14em;
-  color: #f5c96b;
+  color: #ffd570;
   margin-bottom: 4px;
 }
 
@@ -51,42 +51,44 @@ body {
   position: fixed;
   top: 16px;
   left: 16px;
-  width: 288px;
-  padding: 12px 14px;
+  width: 332px;
+  padding: 14px 16px;
 }
 
 .quest-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: #fffaf0;
-  margin-bottom: 3px;
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffffff;
+  margin-bottom: 4px;
 }
 
 .quest-objective {
-  font-size: 13px;
-  color: #d9e6f2;
+  font-size: 15px;
+  font-weight: 600;
+  color: #f0f6fc;
   line-height: 1.35;
-  margin-bottom: 9px;
+  margin-bottom: 10px;
 }
 
 .quest-stats {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .stat-pill {
-  font-size: 11px;
-  padding: 3px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(255, 243, 208, 0.11);
-  border: 1px solid rgba(245, 201, 107, 0.28);
-  color: #e9f1f7;
+  background: rgba(255, 243, 208, 0.15);
+  border: 1px solid rgba(255, 212, 112, 0.45);
+  color: #ffffff;
 }
 
 .stat-pill strong {
-  color: #ffd778;
-  font-weight: 700;
+  color: #ffe07d;
+  font-weight: 800;
 }
 
 .compass-bar {
@@ -94,8 +96,8 @@ body {
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
-  width: 340px;
-  height: 36px;
+  width: 390px;
+  height: 42px;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -111,21 +113,21 @@ body {
   position: absolute;
   top: 50%;
   transform: translate(-50%, -50%);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 800;
   letter-spacing: 0.06em;
-  color: #d5e5f2;
+  color: #e6f2ff;
   white-space: nowrap;
 }
 
 .compass-mark.target {
-  color: #ffd778;
-  font-size: 12px;
-  text-shadow: 0 0 8px rgba(255, 200, 87, 0.65);
+  color: #ffe07d;
+  font-size: 15px;
+  text-shadow: 0 0 10px rgba(255, 208, 88, 0.8);
 }
 
 .compass-mark.cardinal {
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .compass-caret {
@@ -135,53 +137,55 @@ body {
   transform: translateX(-50%);
   width: 0;
   height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-top: 6px solid #ffd778;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 7px solid #ffd778;
 }
 
 .minimap-frame {
   position: fixed;
   top: 16px;
   right: 16px;
-  width: 214px;
-  padding: 8px 9px 7px;
+  width: 238px;
+  padding: 9px 10px 8px;
 }
 
 .minimap-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: #f5c96b;
-  margin-bottom: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #ffd570;
+  margin-bottom: 6px;
 }
 
 .hint-key {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.2);
   color: #fff;
-  padding: 1px 5px;
+  padding: 2px 6px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 800;
 }
 
 #minimap-canvas {
   display: block;
-  width: 196px;
-  height: 196px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 224, 150, 0.3);
-  background: #143d59;
+  width: 216px;
+  height: 216px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 224, 150, 0.45);
+  background: #0d4b73;
 }
 
 .minimap-legend {
   display: flex;
   justify-content: space-between;
-  margin-top: 5px;
-  font-size: 10px;
-  color: #cde0ef;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e4f0fa;
 }
 
 .leg-item {
@@ -278,29 +282,29 @@ body {
 
 .dialogue-panel {
   position: fixed;
-  bottom: 72px;
+  bottom: 74px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(680px, calc(100vw - 48px));
-  padding: 16px 18px;
+  width: min(740px, calc(100vw - 48px));
+  padding: 18px 20px;
   display: flex;
-  gap: 14px;
+  gap: 16px;
   align-items: flex-start;
   pointer-events: auto;
 }
 
 .dialogue-avatar {
-  flex: 0 0 52px;
-  height: 52px;
+  flex: 0 0 56px;
+  height: 56px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #f3b853, #d16b47);
-  color: #172738;
-  font-size: 24px;
+  background: linear-gradient(135deg, #ffd46a, #d16b47);
+  color: #142333;
+  font-size: 26px;
   font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid rgba(255, 244, 214, 0.72);
+  border: 2px solid rgba(255, 244, 214, 0.85);
 }
 
 .dialogue-body {
@@ -311,27 +315,29 @@ body {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 
 #dialogue-name {
-  font-size: 16px;
-  font-weight: 700;
-  color: #ffd982;
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffe07d;
 }
 
 .dialogue-role {
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #9ec0dc;
+  color: #b4d4f0;
 }
 
 .dialogue-text {
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1.5;
-  color: #f4f7fb;
-  margin-bottom: 10px;
+  color: #ffffff;
+  margin-bottom: 12px;
 }
 
 .dialogue-actions {
@@ -344,12 +350,12 @@ body {
   cursor: pointer;
   border: none;
   border-radius: 8px;
-  padding: 8px 16px;
+  padding: 9px 18px;
   background: linear-gradient(135deg, #ffd46a, #e5993e);
   color: #142333;
-  font-size: 13px;
-  font-weight: 700;
-  box-shadow: 0 4px 14px rgba(235, 165, 62, 0.35);
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(235, 165, 62, 0.42);
 }
 
 .btn-gold:hover {

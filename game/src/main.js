@@ -12,6 +12,8 @@ import {
   buildBeaconBeamMesh,
   buildBoatMesh,
   buildCharacterMesh,
+  buildCloudsMesh,
+  buildParticleMesh,
   buildRouteMarkerMesh,
   buildStaticWorldProps,
   buildTerrainMesh,
@@ -40,11 +42,18 @@ const waterGpu = renderer.uploadMesh(buildWaterMesh());
 const staticInfo = buildStaticWorldProps();
 const propsGpu = renderer.uploadMesh(staticInfo.mesh);
 const bladesGpu = renderer.uploadMesh(buildWindmillBladesMesh());
-const playerGpu = renderer.uploadMesh(buildCharacterMesh([0.16, 0.37, 0.56], [0.22, 0.28, 0.36]));
+const playerGpu = renderer.uploadMesh(buildCharacterMesh([0.14, 0.48, 0.86], [0.16, 0.26, 0.44]));
 const boatGpu = renderer.uploadMesh(buildBoatMesh());
 const wickGpu = renderer.uploadMesh(buildWickMesh());
 const beamGpu = renderer.uploadMesh(buildBeaconBeamMesh());
 const markerGpu = renderer.uploadMesh(buildRouteMarkerMesh());
+const cloudsGpu = renderer.uploadMesh(buildCloudsMesh());
+const particleGpu = renderer.uploadMesh(buildParticleMesh());
+
+// Floating golden dust motes & fireflies near lanterns and wicks
+const fireflies = staticInfo.lanterns.slice(0, 36).map((p, i) => ({
+  x: p[0], y: p[1], z: p[2], phase: i * 1.7,
+}));
 
 const npcs = getNpcPositions().map((n) => ({
   ...n,
@@ -176,35 +185,69 @@ function frame(now) {
     input.clearPressed();
   }
 
+  // Shadow map pass for soft directional diorama shadows
+  const hub = staticInfo.windmillHub;
+  const bladeMat = mat4TRS(hub, 0, [1, 1, 1], time * 0.9, 0);
+  const boatBob = Math.sin(time * 2.1) * 0.14;
+  const boatMat = mat4TRS([player.boat.x, player.boat.y + boatBob, player.boat.z], player.boat.yaw);
+  const playerBob = player.speed > 0.5 && player.grounded ? Math.abs(Math.sin(player.walkPhase)) * 0.2 : 0;
+  const playerMat = mat4TRS([player.x, player.y + playerBob, player.z], player.yaw);
+
+  renderer.beginShadowPass(twilightMix);
+  renderer.drawShadow(propsGpu, mat4Identity());
+  renderer.drawShadow(bladesGpu, bladeMat);
+  renderer.drawShadow(boatGpu, boatMat);
+  if (!player.inBoat) renderer.drawShadow(playerGpu, playerMat);
+  for (const n of npcs) {
+    renderer.drawShadow(n.gpu, mat4TRS([n.x, n.y, n.z], n.yaw));
+  }
+
   renderer.beginFrame(camera.getViewMatrix(), camera.pos, time, twilightMix, staticInfo.lighthouseTop);
   renderer.draw(terrainGpu, mat4Identity());
   renderer.draw(propsGpu, mat4Identity());
 
-  // Rotating Windmill blades
-  const hub = staticInfo.windmillHub;
-  renderer.draw(bladesGpu, mat4TRS(hub, 0, [1, 1, 1], time * 0.85, 0));
+  // Slowly drifting fluffy low-poly clouds
+  renderer.draw(cloudsGpu, mat4TRS([Math.sin(time * 0.04) * 14, 0, Math.cos(time * 0.03) * 8], time * 0.006), {
+    emissive: 0.22 * (1.0 - twilightMix * 0.4),
+  });
 
-  // NPCs
+  // Rotating Windmill blades
+  renderer.draw(bladesGpu, bladeMat);
+
+  // NPCs + overhead quest marker above Keeper Mara
   for (const n of npcs) {
     const bob = Math.sin(time * 2.5 + n.x) * 0.08;
     renderer.draw(n.gpu, mat4TRS([n.x, n.y + bob, n.z], n.yaw));
+    if (n.id === 'mara' && quests.stage === 'INTRO_TALK') {
+      const qy = n.y + 4.35 + Math.sin(time * 3.5) * 0.28;
+      renderer.draw(markerGpu, mat4TRS([n.x, qy, n.z], time * 2.0, [0.9, 0.9, 0.9], Math.PI), { emissive: 0.85 });
+    }
   }
 
   // Sail skiff
-  const boatBob = Math.sin(time * 2.1) * 0.14;
-  renderer.draw(boatGpu, mat4TRS([player.boat.x, player.boat.y + boatBob, player.boat.z], player.boat.yaw));
+  renderer.draw(boatGpu, boatMat);
 
   // Player character (hidden inside skiff hull while seated)
   if (!player.inBoat) {
-    const bob = player.speed > 0.5 && player.grounded ? Math.abs(Math.sin(player.walkPhase)) * 0.2 : 0;
-    renderer.draw(playerGpu, mat4TRS([player.x, player.y + bob, player.z], player.yaw));
+    renderer.draw(playerGpu, playerMat);
   }
 
   // Glowing Dawn Wicks
   for (const w of wickNodes) {
     if (quests.collectedWicks.has(w.id)) continue;
     const hover = Math.sin(time * 3.0 + w.x) * 0.35;
-    renderer.draw(wickGpu, mat4TRS([w.x, w.y + hover, w.z], time * 1.4), { emissive: 0.55 });
+    renderer.draw(wickGpu, mat4TRS([w.x, w.y + hover, w.z], time * 1.4), { emissive: 0.72 });
+  }
+
+  // Floating golden dust motes & fireflies near lanterns
+  for (const f of fireflies) {
+    const fx = f.x + Math.sin(time * 1.1 + f.phase) * 0.85;
+    const fy = f.y + Math.sin(time * 1.8 + f.phase * 1.3) * 0.65;
+    const fz = f.z + Math.cos(time * 0.95 + f.phase) * 0.85;
+    renderer.draw(particleGpu, mat4TRS([fx, fy, fz], time * 2.2), {
+      emissive: 0.95,
+      alpha: 0.78,
+    });
   }
 
   // Floating golden route guide beacons toward active target
@@ -213,33 +256,40 @@ function frame(now) {
     const dx = target.x - player.x;
     const dz = target.z - player.z;
     const dist = Math.hypot(dx, dz);
-    const steps = Math.min(5, Math.floor(dist / 9));
+    const steps = Math.min(6, Math.floor(dist / 8));
     for (let i = 1; i <= steps; i++) {
-      const t = (i * 9) / dist;
+      const t = (i * 8) / dist;
       const mx = player.x + dx * t;
       const mz = player.z + dz * t;
-      const my = Math.max(getTerrainHeight(mx, mz), 0.6) + 1.9 + Math.sin(time * 3 + i) * 0.25;
+      const my = Math.max(getTerrainHeight(mx, mz), 0.6) + 2.0 + Math.sin(time * 3 + i) * 0.25;
       renderer.draw(markerGpu, mat4TRS([mx, my, mz], time * 1.5, [1, 1, 1], Math.PI), {
-        emissive: 0.72,
-        alpha: 0.9,
+        emissive: 0.85,
+        alpha: 0.92,
       });
     }
   }
 
-  // Lighthouse sweeping volumetric light beam once lit
-  if (twilightMix > 0.05) {
-    const top = staticInfo.lighthouseTop;
-    const beamMat = mat4TRS(top, time * 0.45, [1, 1, 1], Math.PI * 0.47, 0);
-    renderer.draw(beamGpu, beamMat, {
-      emissive: 0.95,
+  // Lighthouse sweeping golden light beam (soft by day, dramatic twin-cone at twilight)
+  const top = staticInfo.lighthouseTop;
+  const beamAngle = quests.lighthouseLit ? time * 0.42 : 0.75 + Math.sin(time * 0.25) * 0.35;
+  const beamAlpha = 0.22 + twilightMix * 0.28;
+  renderer.draw(beamGpu, mat4TRS(top, beamAngle, [1, 1, 1], Math.PI * 0.46, 0), {
+    emissive: 1.0,
+    alpha: beamAlpha,
+    noCull: true,
+    depthWrite: false,
+  });
+  if (twilightMix > 0.1) {
+    renderer.draw(beamGpu, mat4TRS(top, beamAngle + Math.PI, [1, 1, 1], Math.PI * 0.46, 0), {
+      emissive: 1.0,
       alpha: 0.34 * twilightMix,
       noCull: true,
       depthWrite: false,
     });
   }
 
-  // Animated water pass
-  renderer.draw(waterGpu, mat4Identity(), { isWater: true, alpha: 0.88 });
+  // Animated water pass with white coastal foam rings
+  renderer.draw(waterGpu, mat4Identity(), { isWater: true, alpha: 0.92 });
 
   requestAnimationFrame(frame);
 }
@@ -279,9 +329,15 @@ window.__lanternCoast = {
   closeDialogue,
   collectAllWicksAndIgnite: () => {
     for (const w of WICKS) quests.collectWick(w.id);
+    for (const lm of LANDMARKS) quests.discoveredLandmarks.add(lm.id);
     quests.igniteLighthouse();
     twilightMix = 1.0;
+    hud.locationBanner.classList.add('hidden');
     hud.showToast('Lantern Lighthouse reignited! Golden twilight falls over the coast', 5.5);
+  },
+  hideLocationBanner: () => {
+    hud.locationBanner.classList.add('hidden');
+    hud.bannerTimer = 0;
   },
 };
 

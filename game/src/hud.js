@@ -173,14 +173,19 @@ export class HudManager {
       { label: 'W', angle: Math.PI / 2, cls: 'cardinal' },
     ];
     const targetAngle = Math.atan2(-(target.x - player.x), -(target.z - player.z));
-    marks.push({ label: '◆ ' + target.label.split(' ')[0], angle: targetAngle, cls: 'target' });
+    const targetDiff = normalizeAngle(targetAngle - cameraYaw);
+    const targetPct = Math.abs(targetDiff) <= 1.25 ? clamp(50 - (targetDiff / 1.25) * 48, 8, 92) : null;
 
     const html = [];
     for (const m of marks) {
       const diff = normalizeAngle(m.angle - cameraYaw);
       if (Math.abs(diff) > 1.25) continue;
-      const pct = clamp(50 - (diff / 1.25) * 48, 4, 96);
+      const pct = clamp(50 - (diff / 1.25) * 48, 6, 94);
+      if (targetPct !== null && Math.abs(pct - targetPct) < 16) continue;
       html.push(`<span class="compass-mark ${m.cls}" style="left:${pct.toFixed(1)}%">${m.label}</span>`);
+    }
+    if (targetPct !== null) {
+      html.push(`<span class="compass-mark target" style="left:${targetPct.toFixed(1)}%">◆ ${target.label.split(' ')[0]}</span>`);
     }
     this.compassTrack.innerHTML = html.join('');
   }
@@ -197,8 +202,8 @@ export class HudManager {
     // Active route dashed line
     ctx.save();
     ctx.strokeStyle = '#ffd35c';
-    ctx.lineWidth = large ? 3.5 : 2.2;
-    ctx.setLineDash(large ? [8, 6] : [4, 4]);
+    ctx.lineWidth = large ? 4 : 3;
+    ctx.setLineDash(large ? [8, 6] : [5, 4]);
     ctx.beginPath();
     ctx.moveTo(px, py);
     ctx.lineTo(tx, ty);
@@ -224,22 +229,23 @@ export class HudManager {
     ctx.fillRect(bx - (large ? 5 : 3), by - (large ? 5 : 3), large ? 10 : 6, large ? 10 : 6);
 
     // Landmarks with labels
-    ctx.font = large ? 'bold 13px "Segoe UI", sans-serif' : 'bold 10px "Segoe UI", sans-serif';
+    ctx.font = large ? 'bold 14px "Segoe UI", sans-serif' : 'bold 12px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
     for (const lm of LANDMARKS) {
       const [lx, ly] = worldToMap(lm.x, lm.z, size);
-      ctx.fillStyle = quests.discoveredLandmarks.has(lm.id) ? '#fff6dc' : '#b8c8d6';
+      ctx.fillStyle = quests.discoveredLandmarks.has(lm.id) ? '#fff6dc' : '#c6d6e4';
       ctx.beginPath();
-      ctx.arc(lx, ly, large ? 6.5 : 3.8, 0, Math.PI * 2);
+      ctx.arc(lx, ly, large ? 7 : 4.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#102437';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#091522';
+      ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = '#0c1c2c';
-      ctx.fillText(large ? lm.name : lm.short, lx + 1, ly - (large ? 11 : 7) + 1);
-      ctx.fillStyle = '#fff8e2';
-      ctx.fillText(large ? lm.name : lm.short, lx, ly - (large ? 11 : 7));
+      ctx.strokeStyle = '#091522';
+      ctx.lineWidth = 3;
+      ctx.strokeText(large ? lm.name : lm.short, lx, ly - (large ? 12 : 8));
+      ctx.fillStyle = '#fff9e6';
+      ctx.fillText(large ? lm.name : lm.short, lx, ly - (large ? 12 : 8));
     }
 
     // Player arrow

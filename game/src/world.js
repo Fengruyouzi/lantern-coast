@@ -1,5 +1,5 @@
 import { LANDMARKS, NPCS, WICKS } from './config.js';
-import { clamp, lerp, lerpColor } from './math3d.js';
+import { clamp, lerpColor } from './math3d.js';
 import { getRoadMask, getTerrainHeight, getTerrainNormal } from './terrain.js';
 
 export class MeshBuilder {
@@ -82,35 +82,57 @@ function seededRand(seed) {
   };
 }
 
+function cellHash(ix, iz) {
+  const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
 export function buildTerrainMesh() {
   const b = new MeshBuilder();
-  const half = 128;
-  const step = 4;
-  const sandCol = [0.91, 0.82, 0.6];
-  const grassLow = [0.27, 0.59, 0.29];
-  const grassHigh = [0.41, 0.68, 0.31];
-  const roadCol = [0.76, 0.69, 0.55];
-  const cliffCol = [0.54, 0.52, 0.48];
-  const seabedCol = [0.16, 0.42, 0.46];
+  const half = 125;
+  const step = 2.5;
+  const sandCol = [0.97, 0.87, 0.64];
+  const wetSand = [0.84, 0.72, 0.49];
+  const seabedCol = [0.11, 0.46, 0.54];
+  const cliffCol = [0.68, 0.62, 0.53];
+  const cliffDark = [0.56, 0.52, 0.46];
+  const grassTones = [
+    [0.36, 0.76, 0.30], // sunlit lime meadow
+    [0.23, 0.64, 0.28], // lush emerald grass
+    [0.16, 0.52, 0.28], // deep clover patch
+  ];
+  const pavers = [
+    [0.88, 0.81, 0.66],
+    [0.80, 0.73, 0.59],
+    [0.84, 0.77, 0.62],
+  ];
+  const curbCol = [0.63, 0.59, 0.52];
 
   function colorAt(x, z, h, n) {
-    const road = getRoadMask(x, z);
     if (h < -0.5) return seabedCol;
-    if (h < 1.55) {
-      const t = clamp((h + 0.5) / 2.05, 0, 1);
-      return lerpColor(seabedCol, sandCol, t);
-    }
+    if (h < 0.35) return lerpColor(seabedCol, wetSand, clamp((h + 0.5) / 0.85, 0, 1));
+    if (h < 1.55) return lerpColor(wetSand, sandCol, clamp((h - 0.35) / 1.2, 0, 1));
+
+    const road = getRoadMask(x, z);
     if (road > 0.38) {
-      return lerpColor(grassLow, roadCol, clamp((road - 0.38) / 0.3, 0, 1));
+      const idx = Math.floor(cellHash(Math.floor(x / 2.2), Math.floor(z / 2.2)) * pavers.length);
+      return pavers[idx];
     }
-    if (n[1] < 0.83) return cliffCol;
-    const t = clamp((h - 1.55) / 14, 0, 1);
-    const wave = 0.04 * Math.sin(x * 0.14) * Math.cos(z * 0.14);
-    return [
-      lerp(grassLow[0], grassHigh[0], t) + wave,
-      lerp(grassLow[1], grassHigh[1], t) + wave,
-      lerp(grassLow[2], grassHigh[2], t),
-    ];
+    if (road > 0.22) return curbCol;
+
+    if (n[1] < 0.83) {
+      const pick = cellHash(Math.floor(x / 4), Math.floor(z / 4)) > 0.5;
+      return pick ? cliffCol : cliffDark;
+    }
+
+    // 3-tone patchwork low-poly grass diorama
+    const patch =
+      Math.sin(x * 0.08 + 0.4) * Math.cos(z * 0.09 - 0.3) * 0.55 +
+      cellHash(Math.floor(x / 6), Math.floor(z / 6)) * 0.45;
+    let tone = grassTones[1];
+    if (patch > 0.64 || h > 11.5) tone = grassTones[0];
+    else if (patch < 0.32) tone = grassTones[2];
+    return tone;
   }
 
   for (let z = -half; z < half; z += step) {
@@ -133,36 +155,139 @@ export function buildTerrainMesh() {
 export function buildWaterMesh() {
   const b = new MeshBuilder();
   const half = 220;
-  const step = 10;
-  const col = [0.14, 0.56, 0.68];
+  const step = 5;
+  const shoreAt = (x, z) => clamp((getTerrainHeight(x, z) + 4.4) / 5.0, 0, 1);
+
   for (let z = -half; z < half; z += step) {
     for (let x = -half; x < half; x += step) {
-      b.quad([x, 0, z], [x, 0, z + step], [x + step, 0, z + step], [x + step, 0, z], col);
+      const s00 = shoreAt(x, z);
+      const s10 = shoreAt(x + step, z);
+      const s11 = shoreAt(x + step, z + step);
+      const s01 = shoreAt(x, z + step);
+      b.pos.push(
+        x, 0, z, x, 0, z + step, x + step, 0, z + step,
+        x, 0, z, x + step, 0, z + step, x + step, 0, z,
+      );
+      for (let i = 0; i < 6; i++) b.norm.push(0, 1, 0);
+      b.col.push(
+        s00, 0.5, 0.7, s01, 0.5, 0.7, s11, 0.5, 0.7,
+        s00, 0.5, 0.7, s11, 0.5, 0.7, s10, 0.5, 0.7,
+      );
     }
   }
   return b.build();
 }
 
-function addPineTree(b, x, y, z, scale) {
-  b.cylinder(x, y, z, 0.42 * scale, 0.28 * scale, 2.2 * scale, 6, [0.43, 0.29, 0.19]);
-  b.cone(x, y + 1.6 * scale, z, 2.1 * scale, 3.0 * scale, 7, [0.15, 0.42, 0.26]);
-  b.cone(x, y + 3.2 * scale, z, 1.6 * scale, 2.6 * scale, 7, [0.19, 0.49, 0.29]);
-  b.cone(x, y + 4.7 * scale, z, 1.05 * scale, 2.1 * scale, 7, [0.24, 0.56, 0.31]);
+function addPineTree(b, x, y, z, scale, tone = 0) {
+  const greens = [
+    [[0.12, 0.44, 0.26], [0.16, 0.53, 0.30], [0.24, 0.64, 0.33]],
+    [[0.15, 0.48, 0.24], [0.22, 0.58, 0.28], [0.32, 0.68, 0.30]],
+  ][tone % 2];
+  b.cylinder(x, y, z, 0.42 * scale, 0.26 * scale, 2.2 * scale, 6, [0.46, 0.29, 0.17]);
+  b.cone(x, y + 1.5 * scale, z, 2.2 * scale, 3.0 * scale, 7, greens[0]);
+  b.cone(x, y + 3.1 * scale, z, 1.7 * scale, 2.6 * scale, 7, greens[1]);
+  b.cone(x, y + 4.6 * scale, z, 1.1 * scale, 2.2 * scale, 7, greens[2]);
 }
 
-function addStall(b, x, y, z, awningColor, yaw = 0) {
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  const off = (lx, ly, lz) => [x + lx * c - lz * s, y + ly, z + lx * s + lz * c];
-  b.box(x, y + 0.55, z, 4.0, 1.1, 2.2, [0.56, 0.38, 0.22]);
-  const posts = [[-1.8, -0.9], [1.8, -0.9], [-1.8, 0.9], [1.8, 0.9]];
+function addCypressTree(b, x, y, z, scale) {
+  b.cylinder(x, y, z, 0.28 * scale, 0.20 * scale, 2.0 * scale, 6, [0.44, 0.27, 0.16]);
+  b.cylinder(x, y + 1.6 * scale, z, 1.05 * scale, 0.78 * scale, 2.8 * scale, 7, [0.14, 0.46, 0.27]);
+  b.cone(x, y + 4.4 * scale, z, 0.85 * scale, 2.6 * scale, 7, [0.22, 0.58, 0.31]);
+}
+
+function addRoundTree(b, x, y, z, scale, tone = 0) {
+  const leaf = tone % 2 === 0 ? [0.32, 0.72, 0.28] : [0.44, 0.76, 0.26];
+  b.cylinder(x, y, z, 0.38 * scale, 0.26 * scale, 2.4 * scale, 6, [0.48, 0.31, 0.18]);
+  b.box(x, y + 3.1 * scale, z, 2.9 * scale, 2.1 * scale, 2.7 * scale, leaf);
+  b.box(x + 0.55 * scale, y + 4.1 * scale, z - 0.3 * scale, 1.9 * scale, 1.4 * scale, 1.8 * scale, [0.48, 0.80, 0.30]);
+}
+
+function addFlowerCluster(b, x, y, z, color) {
+  b.box(x, y + 0.18, z, 0.55, 0.28, 0.55, [0.20, 0.58, 0.26]);
+  b.box(x - 0.16, y + 0.38, z + 0.12, 0.24, 0.22, 0.24, color);
+  b.box(x + 0.18, y + 0.36, z - 0.14, 0.22, 0.22, 0.22, [1.0, 0.96, 0.82]);
+}
+
+function addCrateAndBarrel(b, x, y, z) {
+  b.box(x, y + 0.45, z, 0.92, 0.9, 0.92, [0.68, 0.45, 0.22]);
+  b.box(x, y + 0.45, z, 0.96, 0.14, 0.96, [0.46, 0.29, 0.14]);
+  b.cylinder(x + 1.05, y, z + 0.25, 0.42, 0.42, 0.98, 8, [0.58, 0.34, 0.18]);
+  b.cylinder(x + 1.05, y + 0.22, z + 0.25, 0.45, 0.45, 0.1, 8, [0.26, 0.28, 0.31]);
+  b.cylinder(x + 1.05, y + 0.68, z + 0.25, 0.45, 0.45, 0.1, 8, [0.26, 0.28, 0.31]);
+}
+
+function addStall(b, x, y, z, awningColor) {
+  // Base wooden counter
+  b.box(x, y + 0.58, z, 4.1, 1.16, 2.25, [0.58, 0.36, 0.19]);
+  b.box(x, y + 1.18, z, 4.35, 0.16, 2.48, [0.76, 0.52, 0.28]);
+  // Corner posts
+  const posts = [[-1.88, -0.95], [1.88, -0.95], [-1.88, 0.95], [1.88, 0.95]];
   for (const [px, pz] of posts) {
-    const p = off(px, 0, pz);
-    b.cylinder(p[0], p[1], p[2], 0.12, 0.12, 3.2, 5, [0.42, 0.28, 0.17]);
+    b.cylinder(x + px, y, z + pz, 0.12, 0.12, 3.35, 5, [0.42, 0.26, 0.15]);
   }
-  b.box(x, y + 3.25, z, 4.5, 0.38, 2.9, awningColor);
-  b.box(x, y + 3.48, z, 3.2, 0.2, 2.94, [0.97, 0.94, 0.86]);
-  b.box(x - 0.9, y + 1.35, z, 0.7, 0.5, 0.7, [0.88, 0.65, 0.25]);
-  b.box(x + 0.8, y + 1.35, z, 0.75, 0.5, 0.75, [0.82, 0.34, 0.28]);
+  // Striped 5-band awning
+  const cream = [0.98, 0.95, 0.87];
+  for (let i = 0; i < 5; i++) {
+    const sx = x - 1.84 + i * 0.92;
+    const col = i % 2 === 0 ? awningColor : cream;
+    b.box(sx, y + 3.42, z, 0.92, 0.34, 3.05, col);
+    b.box(sx, y + 3.16, z + 1.48, 0.92, 0.28, 0.12, col);
+  }
+  // Hanging wooden sign
+  b.box(x + 2.15, y + 2.55, z + 0.85, 0.9, 0.55, 0.12, [0.95, 0.84, 0.55]);
+  // Market goods
+  b.box(x - 1.1, y + 1.46, z, 0.72, 0.44, 0.72, [0.96, 0.62, 0.18]);
+  b.box(x - 0.15, y + 1.42, z + 0.12, 0.68, 0.38, 0.68, [0.88, 0.28, 0.24]);
+  b.box(x + 0.85, y + 1.48, z - 0.08, 0.74, 0.48, 0.74, [0.22, 0.68, 0.72]);
+}
+
+function addLanternString(b, lanterns, x1, y1, z1, x2, y2, z2, count = 6) {
+  b.cylinder(x1, y1 - 3.6, z1, 0.14, 0.11, 3.8, 5, [0.36, 0.24, 0.15]);
+  b.cylinder(x2, y2 - 3.6, z2, 0.14, 0.11, 3.8, 5, [0.36, 0.24, 0.15]);
+  const palette = [
+    [1.0, 0.82, 0.36],
+    [1.0, 0.52, 0.30],
+    [0.98, 0.92, 0.64],
+  ];
+  for (let i = 1; i < count; i++) {
+    const t = i / count;
+    const lx = x1 + (x2 - x1) * t;
+    const lz = z1 + (z2 - z1) * t;
+    const sag = Math.sin(t * Math.PI) * 0.95;
+    const ly = y1 + (y2 - y1) * t - sag;
+    b.box(lx, ly + 0.12, lz, 0.46, 0.56, 0.46, palette[i % palette.length]);
+    lanterns.push([lx, ly + 0.12, lz]);
+  }
+  // Thin rope segments
+  const segs = 6;
+  for (let i = 0; i < segs; i++) {
+    const t0 = i / segs, t1 = (i + 1) / segs;
+    const tm = (t0 + t1) * 0.5;
+    const rx = x1 + (x2 - x1) * tm;
+    const rz = z1 + (z2 - z1) * tm;
+    const ry = y1 + (y2 - y1) * tm - Math.sin(tm * Math.PI) * 0.95 + 0.42;
+    b.box(rx, ry, rz, Math.abs(x2 - x1) / segs + 0.1, 0.08, Math.abs(z2 - z1) / segs + 0.1, [0.24, 0.18, 0.14]);
+  }
+}
+
+function addHarborCottage(b, lanterns, x, y, z, roofColor) {
+  // Cream stucco walls
+  b.box(x, y + 2.2, z, 6.4, 4.4, 5.2, [0.96, 0.91, 0.80]);
+  // Timber base & beams
+  b.box(x, y + 0.4, z, 6.7, 0.85, 5.5, [0.54, 0.50, 0.45]);
+  b.box(x - 3.15, y + 2.2, z + 2.55, 0.28, 4.4, 0.28, [0.42, 0.26, 0.15]);
+  b.box(x + 3.15, y + 2.2, z + 2.55, 0.28, 4.4, 0.28, [0.42, 0.26, 0.15]);
+  // Pitched terracotta roof
+  b.cone(x, y + 4.35, z, 4.95, 2.9, 4, roofColor);
+  // Chimney
+  b.box(x + 1.8, y + 5.9, z - 1.2, 0.9, 2.2, 0.9, [0.62, 0.56, 0.50]);
+  // Door & glowing framed windows with shutters
+  b.box(x, y + 1.25, z + 2.64, 1.3, 2.2, 0.18, [0.46, 0.27, 0.15]);
+  b.box(x - 1.85, y + 2.45, z + 2.64, 1.15, 1.15, 0.18, [1.0, 0.86, 0.48]);
+  b.box(x + 1.85, y + 2.45, z + 2.64, 1.15, 1.15, 0.18, [1.0, 0.86, 0.48]);
+  // Wooden sign board above door
+  b.box(x, y + 3.15, z + 2.75, 2.2, 0.52, 0.14, [0.88, 0.72, 0.42]);
+  lanterns.push([x - 1.85, y + 2.45, z + 2.9], [x + 1.85, y + 2.45, z + 2.9]);
 }
 
 export function buildStaticWorldProps() {
@@ -173,104 +298,167 @@ export function buildStaticWorldProps() {
   // ---- Harbor Market (south cove) ----
   const m = LANDMARKS[0];
   const my = getTerrainHeight(m.x, m.z);
-  b.cylinder(m.x, my - 0.6, m.z, 13.5, 13.0, 0.7, 16, [0.76, 0.72, 0.64]);
-  addStall(b, m.x - 8, my + 0.1, m.z - 5, [0.82, 0.28, 0.24]);
-  addStall(b, m.x + 8, my + 0.1, m.z - 5, [0.18, 0.58, 0.62]);
-  addStall(b, m.x - 9, my + 0.1, m.z + 4, [0.91, 0.67, 0.22]);
-  addStall(b, m.x + 9, my + 0.1, m.z + 4, [0.76, 0.34, 0.44]);
+  b.cylinder(m.x, my - 0.65, m.z, 15.2, 14.6, 0.75, 18, [0.84, 0.78, 0.67]);
+  b.cylinder(m.x, my + 0.08, m.z, 14.8, 14.4, 0.12, 18, [0.68, 0.64, 0.56]);
+  b.cylinder(m.x, my + 0.12, m.z, 4.2, 4.2, 0.12, 14, [0.91, 0.84, 0.70]);
+
+  // 7 bustling colorful striped market stalls
+  addStall(b, m.x - 8.2, my + 0.1, m.z - 5.2, [0.88, 0.24, 0.22]);
+  addStall(b, m.x + 8.2, my + 0.1, m.z - 5.2, [0.14, 0.60, 0.72]);
+  addStall(b, m.x - 9.2, my + 0.1, m.z + 3.2, [0.96, 0.68, 0.16]);
+  addStall(b, m.x + 9.2, my + 0.1, m.z + 3.2, [0.86, 0.34, 0.46]);
+  addStall(b, m.x - 4.4, my + 0.1, m.z + 8.8, [0.24, 0.68, 0.42]);
+  addStall(b, m.x + 4.4, my + 0.1, m.z + 8.8, [0.36, 0.42, 0.84]);
+  addStall(b, m.x + 0.2, my + 0.1, m.z - 9.6, [0.94, 0.46, 0.22]);
+
+  // Cozy Harbor Cottages flanking market plaza
+  addHarborCottage(b, lanterns, -18.5, getTerrainHeight(-18.5, 51), 51, [0.84, 0.32, 0.22]);
+  addHarborCottage(b, lanterns, 18.2, getTerrainHeight(18.2, 45), 45, [0.20, 0.48, 0.66]);
+
+  // Festive string lanterns draped across market square
+  addLanternString(b, lanterns, -8.5, my + 4.2, m.z - 2.0, 8.5, my + 4.2, m.z - 2.0, 6);
+  addLanternString(b, lanterns, -9.0, my + 4.2, m.z + 6.5, 9.0, my + 4.2, m.z + 6.5, 6);
+  addLanternString(b, lanterns, -4.5, my + 4.3, m.z - 8.0, 4.5, my + 4.3, m.z - 8.0, 5);
+
+  // Foreground crates, barrels & signpost
+  addCrateAndBarrel(b, -6.2, my + 0.1, m.z + 11.4);
+  addCrateAndBarrel(b, 6.2, my + 0.1, m.z + 11.2);
+  addCrateAndBarrel(b, -11.4, my + 0.1, m.z - 1.2);
+  addCrateAndBarrel(b, 11.0, my + 0.1, m.z - 1.0);
+  b.cylinder(-2.8, my + 0.1, m.z + 11.8, 0.14, 0.12, 2.8, 5, [0.42, 0.26, 0.15]);
+  b.box(-2.1, my + 2.35, m.z + 11.8, 1.5, 0.46, 0.14, [0.92, 0.78, 0.48]);
+  b.box(-3.4, my + 1.85, m.z + 11.8, 1.4, 0.42, 0.14, [0.88, 0.72, 0.42]);
 
   // Wooden pier stretching south toward the sail skiff
-  b.box(10, 1.0, 62, 6.2, 0.45, 22, [0.55, 0.38, 0.22]);
+  b.box(10, 1.0, 62, 6.6, 0.45, 22, [0.60, 0.40, 0.22]);
   for (let pz = 53; pz <= 72; pz += 6) {
-    b.cylinder(7.4, -2.5, pz, 0.28, 0.28, 4.1, 6, [0.38, 0.26, 0.16]);
-    b.cylinder(12.6, -2.5, pz, 0.28, 0.28, 4.1, 6, [0.38, 0.26, 0.16]);
+    b.cylinder(7.1, -2.5, pz, 0.30, 0.28, 4.3, 6, [0.40, 0.26, 0.15]);
+    b.cylinder(12.9, -2.5, pz, 0.30, 0.28, 4.3, 6, [0.40, 0.26, 0.15]);
   }
-  lanterns.push([7.4, 2.7, 72], [12.6, 2.7, 72], [m.x - 4, my + 2.8, m.z - 10], [m.x + 4, my + 2.8, m.z - 10]);
+  addLanternString(b, lanterns, 7.1, 3.8, 60, 12.9, 3.8, 60, 4);
+  addLanternString(b, lanterns, 7.1, 3.8, 70, 12.9, 3.8, 70, 4);
 
   // Market Overlook Arch (near first wick)
   const archX = -15, archZ = 30;
   const archY = getTerrainHeight(archX, archZ);
-  b.box(archX - 2.6, archY + 2.6, archZ, 0.9, 5.2, 0.9, [0.68, 0.65, 0.59]);
-  b.box(archX + 2.6, archY + 2.6, archZ, 0.9, 5.2, 0.9, [0.68, 0.65, 0.59]);
-  b.box(archX, archY + 5.4, archZ, 6.8, 0.9, 1.2, [0.78, 0.72, 0.62]);
+  b.box(archX - 2.9, archY + 2.7, archZ, 1.15, 5.4, 1.15, [0.74, 0.69, 0.61]);
+  b.box(archX + 2.9, archY + 2.7, archZ, 1.15, 5.4, 1.15, [0.74, 0.69, 0.61]);
+  b.box(archX, archY + 5.7, archZ, 7.4, 1.1, 1.4, [0.84, 0.77, 0.65]);
+  b.box(archX, archY + 6.4, archZ, 1.6, 0.7, 1.55, [0.92, 0.84, 0.68]);
+  lanterns.push([archX - 2.9, archY + 4.4, archZ + 0.9], [archX + 2.9, archY + 4.4, archZ + 0.9]);
+  addCrateAndBarrel(b, archX + 4.2, archY, archZ + 0.8);
 
   // ---- Lantern Lighthouse (northern cliff) ----
   const lh = LANDMARKS[3];
   const lhy = getTerrainHeight(lh.x, lh.z);
-  b.cylinder(lh.x, lhy - 2.5, lh.z, 7.6, 6.8, 4.2, 12, [0.58, 0.56, 0.52]);
-  b.cylinder(lh.x, lhy + 1.7, lh.z, 4.8, 4.2, 5.0, 12, [0.95, 0.93, 0.88]);
-  b.cylinder(lh.x, lhy + 6.7, lh.z, 4.2, 3.6, 4.6, 12, [0.84, 0.28, 0.22]);
-  b.cylinder(lh.x, lhy + 11.3, lh.z, 3.6, 3.1, 4.8, 12, [0.95, 0.93, 0.88]);
-  b.cylinder(lh.x, lhy + 16.1, lh.z, 3.1, 2.7, 4.6, 12, [0.84, 0.28, 0.22]);
-  b.cylinder(lh.x, lhy + 20.7, lh.z, 3.9, 3.9, 0.85, 12, [0.18, 0.24, 0.31]);
-  b.cylinder(lh.x, lhy + 21.55, lh.z, 2.5, 2.5, 3.4, 12, [0.98, 0.85, 0.45]);
-  b.cone(lh.x, lhy + 24.95, lh.z, 3.2, 2.9, 12, [0.18, 0.24, 0.31]);
-  lanterns.push([lh.x, lhy + 23.2, lh.z]);
+  b.cylinder(lh.x, lhy - 2.5, lh.z, 8.2, 7.2, 4.4, 14, [0.64, 0.60, 0.54]);
+  b.cylinder(lh.x, lhy + 1.9, lh.z, 5.0, 4.35, 5.2, 14, [0.98, 0.95, 0.89]);
+  b.cylinder(lh.x, lhy + 7.1, lh.z, 4.35, 3.75, 4.8, 14, [0.90, 0.24, 0.20]);
+  b.cylinder(lh.x, lhy + 11.9, lh.z, 3.75, 3.2, 4.8, 14, [0.98, 0.95, 0.89]);
+  b.cylinder(lh.x, lhy + 16.7, lh.z, 3.2, 2.75, 4.6, 14, [0.90, 0.24, 0.20]);
+  // Spiralling glowing round windows + arched doorway
+  b.box(lh.x, lhy + 3.2, lh.z + 4.75, 1.6, 2.4, 0.35, [0.42, 0.25, 0.14]);
+  b.box(lh.x - 1.5, lhy + 9.4, lh.z + 3.9, 1.0, 1.15, 0.3, [1.0, 0.86, 0.44]);
+  b.box(lh.x + 1.4, lhy + 14.3, lh.z + 3.2, 1.0, 1.15, 0.3, [1.0, 0.86, 0.44]);
+  b.cylinder(lh.x, lhy + 21.3, lh.z, 4.2, 4.2, 0.9, 14, [0.16, 0.23, 0.32]);
+  b.cylinder(lh.x, lhy + 22.2, lh.z, 2.7, 2.7, 3.6, 14, [1.0, 0.88, 0.48]);
+  b.cone(lh.x, lhy + 25.8, lh.z, 3.45, 3.1, 14, [0.16, 0.23, 0.32]);
+  lanterns.push([lh.x, lhy + 24.0, lh.z]);
 
   // ---- Hilltop Windmill (western ridge) ----
   const wm = LANDMARKS[1];
   const wmy = getTerrainHeight(wm.x, wm.z);
-  b.cylinder(wm.x, wmy - 2.0, wm.z, 5.6, 4.6, 3.4, 10, [0.56, 0.54, 0.5]);
-  b.cylinder(wm.x, wmy + 1.4, wm.z, 4.6, 3.4, 11.2, 10, [0.88, 0.82, 0.69]);
-  b.cone(wm.x, wmy + 12.6, wm.z, 4.2, 3.8, 10, [0.58, 0.33, 0.2]);
-  lanterns.push([wm.x + 4.8, wmy + 2.6, wm.z + 2.2]);
+  b.cylinder(wm.x, wmy - 2.0, wm.z, 6.2, 5.0, 3.6, 12, [0.62, 0.58, 0.52]);
+  b.cylinder(wm.x, wmy + 1.6, wm.z, 5.0, 3.6, 11.6, 12, [0.94, 0.87, 0.72]);
+  b.box(wm.x + 3.8, wmy + 3.0, wm.z + 1.8, 1.2, 2.1, 0.4, [0.46, 0.27, 0.15]);
+  b.box(wm.x + 3.6, wmy + 7.2, wm.z + 1.9, 1.0, 1.25, 0.35, [1.0, 0.86, 0.46]);
+  b.cone(wm.x, wmy + 13.2, wm.z, 4.5, 4.0, 12, [0.76, 0.34, 0.20]);
+  addCrateAndBarrel(b, wm.x + 5.8, wmy, wm.z + 3.6);
+  lanterns.push([wm.x + 5.0, wmy + 2.8, wm.z + 2.4]);
 
   // ---- Shipwreck Shoal (eastern lagoon) ----
   const sw = LANDMARKS[2];
-  b.box(sw.x, 1.35, sw.z, 13.5, 2.8, 4.8, [0.42, 0.27, 0.16]);
-  b.box(sw.x + 6.4, 2.1, sw.z, 4.2, 2.2, 3.8, [0.48, 0.31, 0.19]);
-  b.cylinder(sw.x - 1.5, 2.4, sw.z, 0.42, 0.28, 11.2, 7, [0.38, 0.25, 0.15]);
-  b.box(sw.x - 1.5, 8.6, sw.z, 0.25, 4.8, 6.2, [0.92, 0.88, 0.76]);
-  b.box(sw.x - 1.5, 11.2, sw.z, 0.24, 0.24, 7.2, [0.4, 0.26, 0.16]);
-  // Wooden footbridge from east coast to sandbar
-  b.box(46, 1.25, 16, 16, 0.38, 3.6, [0.58, 0.41, 0.24]);
-  lanterns.push([sw.x + 5.5, 3.6, sw.z]);
+  b.box(sw.x, 1.4, sw.z, 14.5, 3.0, 5.2, [0.46, 0.28, 0.16]);
+  b.box(sw.x + 6.8, 2.25, sw.z, 4.6, 2.6, 4.2, [0.54, 0.33, 0.19]);
+  b.box(sw.x + 2.2, 2.2, sw.z + 2.65, 0.85, 0.85, 0.2, [1.0, 0.84, 0.42]);
+  b.box(sw.x - 1.5, 2.2, sw.z + 2.65, 0.85, 0.85, 0.2, [1.0, 0.84, 0.42]);
+  b.cylinder(sw.x - 1.5, 2.4, sw.z, 0.46, 0.28, 12.0, 7, [0.38, 0.24, 0.14]);
+  b.box(sw.x - 1.5, 9.2, sw.z, 0.28, 5.2, 6.8, [0.96, 0.91, 0.78]);
+  b.box(sw.x - 1.5, 11.9, sw.z, 0.26, 0.26, 7.6, [0.42, 0.26, 0.15]);
+  b.box(46, 1.25, 16, 16, 0.38, 3.6, [0.60, 0.41, 0.23]);
+  lanterns.push([sw.x + 5.8, 3.8, sw.z]);
 
   // Coastal lantern posts along roads
   const postCoords = [
     [-12, 12], [-8, -8], [-2, -28], [2, -46],
     [-26, 20], [-42, 12], [16, 40], [32, 28],
+    [-21, 35], [-10, 39], [6, 36],
   ];
   for (const [px, pz] of postCoords) {
     const py = getTerrainHeight(px, pz);
     if (py < 0.6) continue;
-    b.cylinder(px, py, pz, 0.18, 0.14, 3.0, 5, [0.35, 0.26, 0.19]);
-    b.box(px, py + 3.15, pz, 0.55, 0.65, 0.55, [1.0, 0.83, 0.42]);
-    lanterns.push([px, py + 3.2, pz]);
+    b.cylinder(px, py, pz, 0.18, 0.14, 3.2, 5, [0.38, 0.26, 0.17]);
+    b.box(px, py + 3.35, pz, 0.62, 0.72, 0.62, [1.0, 0.84, 0.40]);
+    lanterns.push([px, py + 3.4, pz]);
   }
 
-  // Stylized pine & cypress trees across meadows and ridges
+  // Varied trees (pine, cypress, round sunlit oak)
   let placed = 0;
-  for (let i = 0; i < 420 && placed < 96; i++) {
+  for (let i = 0; i < 620 && placed < 138; i++) {
     const ang = rng() * Math.PI * 2;
-    const rad = 18 + Math.sqrt(rng()) * 86;
+    const rad = 16 + Math.sqrt(rng()) * 88;
     const tx = Math.cos(ang) * rad;
     const tz = Math.sin(ang) * rad;
     const ty = getTerrainHeight(tx, tz);
-    if (ty < 2.2 || ty > 16.5) continue;
-    if (getRoadMask(tx, tz) > 0.15) continue;
+    if (ty < 2.1 || ty > 16.5) continue;
+    if (getRoadMask(tx, tz) > 0.14) continue;
+    // Keep sightline from Harbor Market to Lighthouse & Windmill crisp
+    if (tx > -11 && tx < 9 && tz > 12 && tz < 66) continue;
     let tooClose = false;
     for (const lm of LANDMARKS) {
-      if (Math.hypot(tx - lm.x, tz - lm.z) < 17) tooClose = true;
+      if (Math.hypot(tx - lm.x, tz - lm.z) < 16.5) tooClose = true;
     }
     if (tooClose) continue;
-    addPineTree(b, tx, ty - 0.15, tz, 0.82 + rng() * 0.58);
+    const scale = 0.72 + rng() * 0.9;
+    const kind = rng();
+    if (kind < 0.5) addPineTree(b, tx, ty - 0.15, tz, scale, i);
+    else if (kind < 0.76) addRoundTree(b, tx, ty - 0.15, tz, scale * 0.9, i);
+    else addCypressTree(b, tx, ty - 0.15, tz, scale * 0.95);
     placed++;
   }
 
-  // Scattered boulders
-  for (let i = 0; i < 42; i++) {
+  // Wildflower clusters & mossy boulders
+  const flowerCols = [
+    [0.98, 0.36, 0.38],
+    [1.0, 0.82, 0.24],
+    [0.96, 0.58, 0.84],
+  ];
+  for (let i = 0; i < 95; i++) {
     const ang = rng() * Math.PI * 2;
-    const rad = 20 + rng() * 88;
+    const rad = 12 + Math.sqrt(rng()) * 80;
+    const fx = Math.cos(ang) * rad;
+    const fz = Math.sin(ang) * rad;
+    const fy = getTerrainHeight(fx, fz);
+    if (fy < 1.8 || fy > 15.5 || getRoadMask(fx, fz) > 0.28) continue;
+    addFlowerCluster(b, fx, fy, fz, flowerCols[i % flowerCols.length]);
+  }
+  for (let i = 0; i < 48; i++) {
+    const ang = rng() * Math.PI * 2;
+    const rad = 19 + rng() * 88;
     const bx = Math.cos(ang) * rad;
     const bz = Math.sin(ang) * rad;
     const by = getTerrainHeight(bx, bz);
-    if (by < -0.5 || getRoadMask(bx, bz) > 0.2) continue;
-    const s = 1.2 + rng() * 2.2;
-    b.box(bx, by + s * 0.35, bz, s * 1.2, s * 0.8, s * 1.1, [0.56, 0.55, 0.52]);
+    if (by < -0.4 || getRoadMask(bx, bz) > 0.2) continue;
+    const s = 1.0 + rng() * 1.9;
+    b.box(bx, by + s * 0.35, bz, s * 1.2, s * 0.78, s * 1.08, [0.60, 0.57, 0.51]);
   }
 
-  return { mesh: b.build(), lanterns, lighthouseTop: [lh.x, lhy + 23.2, lh.z], windmillHub: [wm.x + 3.7, wmy + 10.4, wm.z] };
+  return {
+    mesh: b.build(),
+    lanterns,
+    lighthouseTop: [lh.x, lhy + 24.0, lh.z],
+    windmillHub: [wm.x + 4.1, wmy + 10.6, wm.z],
+  };
 }
 
 export function buildWindmillBladesMesh() {
@@ -279,73 +467,105 @@ export function buildWindmillBladesMesh() {
     const a = (i / 4) * Math.PI * 2;
     const dy = Math.sin(a);
     const dz = Math.cos(a);
-    // Wooden arm + canvas sail
-    for (let s = 1; s <= 6; s++) {
-      const dist = s * 1.65;
-      b.box(0.25, dy * dist, dz * dist, 0.22, 0.42, 0.42, [0.44, 0.29, 0.17]);
+    for (let s = 1; s <= 7; s++) {
+      const dist = s * 1.82;
+      b.box(0.28, dy * dist, dz * dist, 0.24, 0.45, 0.45, [0.46, 0.29, 0.16]);
       if (s >= 2) {
-        const sy = dy * dist - dz * 0.9;
-        const sz = dz * dist + dy * 0.9;
-        b.box(0.32, sy, sz, 0.08, 1.45, 1.45, [0.96, 0.91, 0.78]);
+        const sy = dy * dist - dz * 1.05;
+        const sz = dz * dist + dy * 1.05;
+        b.box(0.36, sy, sz, 0.1, 1.72, 1.72, [0.99, 0.94, 0.80]);
       }
     }
   }
-  b.cylinder(-0.2, -0.5, 0, 0.65, 0.65, 1.0, 8, [0.35, 0.24, 0.15]);
+  b.cylinder(-0.22, -0.58, 0, 0.74, 0.74, 1.15, 8, [0.36, 0.24, 0.15]);
   return b.build();
 }
 
 export function buildCharacterMesh(coatColor, hatColor) {
   const b = new MeshBuilder();
-  // Legs / boots
-  b.box(-0.22, 0.42, 0, 0.26, 0.84, 0.28, [0.22, 0.22, 0.26]);
-  b.box(0.22, 0.42, 0, 0.26, 0.84, 0.28, [0.22, 0.22, 0.26]);
-  // Coat / torso
-  b.box(0, 1.28, 0, 0.78, 0.98, 0.48, coatColor);
-  // Scarf
-  b.box(0, 1.78, 0.08, 0.86, 0.22, 0.56, [0.92, 0.45, 0.22]);
-  // Flowing scarf tail
-  b.box(0, 1.42, -0.34, 0.28, 0.68, 0.12, [0.92, 0.45, 0.22]);
-  // Head
-  b.box(0, 2.12, 0, 0.52, 0.52, 0.5, [0.96, 0.81, 0.68]);
-  // Wide explorer hat
-  b.cylinder(0, 2.34, 0, 0.68, 0.68, 0.1, 8, hatColor);
-  b.cylinder(0, 2.44, 0, 0.34, 0.24, 0.38, 8, hatColor);
-  // Hip lantern satchel
-  b.box(0.46, 1.05, 0.12, 0.26, 0.34, 0.26, [1.0, 0.86, 0.42]);
+  // Chunky chibi boots
+  b.box(-0.26, 0.38, 0, 0.34, 0.76, 0.36, [0.22, 0.20, 0.24]);
+  b.box(0.26, 0.38, 0, 0.34, 0.76, 0.36, [0.22, 0.20, 0.24]);
+  // Bright chibi tunic/coat
+  b.box(0, 1.18, 0, 0.98, 1.02, 0.64, coatColor);
+  // Arms
+  b.box(-0.62, 1.15, 0, 0.26, 0.66, 0.28, coatColor);
+  b.box(0.62, 1.15, 0, 0.26, 0.66, 0.28, coatColor);
+  // Coral-orange scarf + tail
+  b.box(0, 1.72, 0.08, 1.08, 0.26, 0.72, [0.98, 0.44, 0.20]);
+  b.box(0, 1.32, -0.44, 0.36, 0.78, 0.16, [0.98, 0.44, 0.20]);
+  // Big expressive chibi head
+  b.box(0, 2.24, 0, 0.94, 0.88, 0.86, [0.98, 0.83, 0.69]);
+  // Cute dark eyes & rosy cheeks
+  b.box(-0.22, 2.24, 0.44, 0.14, 0.18, 0.06, [0.12, 0.14, 0.18]);
+  b.box(0.22, 2.24, 0.44, 0.14, 0.18, 0.06, [0.12, 0.14, 0.18]);
+  b.box(-0.34, 2.10, 0.43, 0.14, 0.09, 0.05, [0.98, 0.56, 0.54]);
+  b.box(0.34, 2.10, 0.43, 0.14, 0.09, 0.05, [0.98, 0.56, 0.54]);
+  // Wide explorer hat with gold band
+  b.cylinder(0, 2.66, 0, 0.92, 0.92, 0.12, 10, hatColor);
+  b.cylinder(0, 2.76, 0, 0.54, 0.44, 0.14, 10, [1.0, 0.82, 0.32]);
+  b.cylinder(0, 2.90, 0, 0.48, 0.34, 0.40, 10, hatColor);
+  // Glowing hip lantern satchel
+  b.box(0.62, 0.88, 0.24, 0.32, 0.42, 0.32, [1.0, 0.88, 0.40]);
   return b.build();
 }
 
 export function buildBoatMesh() {
   const b = new MeshBuilder();
-  b.box(0, 0.28, 0, 2.6, 0.78, 5.8, [0.58, 0.35, 0.18]);
-  b.box(0, 0.55, 2.6, 2.1, 0.62, 1.8, [0.52, 0.31, 0.16]);
-  b.box(0, 0.68, 0, 2.15, 0.2, 4.4, [0.75, 0.54, 0.32]);
-  // Mast & crisp sail
-  b.cylinder(0, 0.7, 0.2, 0.14, 0.1, 5.6, 6, [0.38, 0.24, 0.14]);
-  b.box(0, 3.6, 0.35, 0.14, 3.8, 3.0, [0.97, 0.94, 0.86]);
-  b.box(0, 1.8, 0.35, 0.16, 0.42, 3.04, [0.85, 0.33, 0.22]);
-  // Bow lantern
-  b.box(0, 1.3, 3.0, 0.35, 0.42, 0.35, [1.0, 0.86, 0.42]);
+  b.box(0, 0.30, 0, 2.7, 0.80, 5.9, [0.60, 0.35, 0.18]);
+  b.box(0, 0.58, 2.65, 2.2, 0.64, 1.85, [0.54, 0.31, 0.16]);
+  b.box(0, 0.72, 0, 2.22, 0.22, 4.5, [0.78, 0.56, 0.32]);
+  b.cylinder(0, 0.72, 0.2, 0.15, 0.11, 5.8, 6, [0.40, 0.24, 0.14]);
+  b.box(0, 3.7, 0.35, 0.15, 3.9, 3.2, [0.99, 0.96, 0.88]);
+  b.box(0, 1.85, 0.35, 0.17, 0.46, 3.24, [0.88, 0.30, 0.22]);
+  b.box(0, 1.35, 3.05, 0.40, 0.46, 0.40, [1.0, 0.88, 0.42]);
   return b.build();
 }
 
 export function buildWickMesh() {
   const b = new MeshBuilder();
-  b.cone(0, 0.1, 0, 0.65, 1.1, 6, [0.35, 0.98, 0.9]);
-  b.cone(0, 0.1, 0, 0.65, -1.0, 6, [0.22, 0.8, 0.85]);
-  b.cylinder(0, 1.25, 0, 0.28, 0.28, 0.14, 8, [1.0, 0.84, 0.4]);
+  b.cone(0, 0.15, 0, 0.88, 1.45, 6, [0.30, 1.0, 0.92]);
+  b.cone(0, 0.15, 0, 0.88, -1.3, 6, [0.18, 0.84, 0.92]);
+  b.cylinder(0, 1.65, 0, 0.38, 0.38, 0.18, 8, [1.0, 0.86, 0.36]);
   return b.build();
 }
 
 export function buildBeaconBeamMesh() {
   const b = new MeshBuilder();
-  b.cylinder(0, 0, 0, 0.8, 9.5, 92, 12, [1.0, 0.88, 0.48], false);
+  b.cylinder(0, 0, 0, 1.1, 13.5, 118, 14, [1.0, 0.89, 0.46], false);
   return b.build();
 }
 
 export function buildRouteMarkerMesh() {
   const b = new MeshBuilder();
-  b.cone(0, 0, 0, 0.42, 0.9, 6, [1.0, 0.84, 0.34]);
+  b.cone(0, 0, 0, 0.56, 1.15, 6, [1.0, 0.86, 0.26]);
+  return b.build();
+}
+
+export function buildCloudsMesh() {
+  const b = new MeshBuilder();
+  const rng = seededRand(90210);
+  const cream = [1.0, 0.97, 0.93];
+  const peach = [1.0, 0.88, 0.78];
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2 + rng() * 0.25;
+    const rad = 82 + rng() * 58;
+    const cx = Math.cos(ang) * rad;
+    const cz = Math.sin(ang) * rad;
+    const cy = 44 + rng() * 20;
+    const s = 1.0 + rng() * 0.75;
+    b.box(cx, cy, cz, 12 * s, 3.6 * s, 6.2 * s, peach);
+    b.box(cx - 3.6 * s, cy + 2.2 * s, cz, 6.6 * s, 3.2 * s, 5.2 * s, cream);
+    b.box(cx + 2.4 * s, cy + 2.8 * s, cz + 0.6 * s, 7.6 * s, 3.8 * s, 5.6 * s, cream);
+    b.box(cx + 6.0 * s, cy + 1.4 * s, cz - 0.5 * s, 5.2 * s, 2.6 * s, 4.4 * s, peach);
+  }
+  return b.build();
+}
+
+export function buildParticleMesh() {
+  const b = new MeshBuilder();
+  b.cone(0, 0, 0, 0.16, 0.22, 4, [1.0, 0.92, 0.54]);
+  b.cone(0, 0, 0, 0.16, -0.22, 4, [1.0, 0.86, 0.42]);
   return b.build();
 }
 
@@ -354,5 +574,5 @@ export function getNpcPositions() {
 }
 
 export function getWickPositions() {
-  return WICKS.map((w) => ({ ...w, y: Math.max(getTerrainHeight(w.x, w.z), 1.4) + 1.5 }));
+  return WICKS.map((w) => ({ ...w, y: Math.max(getTerrainHeight(w.x, w.z), 1.4) + 1.6 }));
 }
